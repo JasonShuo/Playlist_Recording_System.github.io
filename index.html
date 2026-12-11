@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎵 歌单记录</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: linear-gradient(135deg, #fdfcfb 0%, #f5f3ee 55%, #ece9e2 100%);
+    min-height: 100vh; color: #2b2a27; padding: 24px;
+  }
+  .container { max-width: 760px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 26px; color: #1f1e1b; letter-spacing: 2px; }
+  .subtitle { text-align: center; color: #9a948a; margin: 6px 0 24px; font-size: 13px; }
+
+  .stats { display: flex; gap: 12px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap; }
+  .stat {
+    background: linear-gradient(160deg, #ffffff, #f2efe9);
+    border: 1px solid #e3ded4; border-radius: 12px;
+    padding: 12px 28px; text-align: center;
+    box-shadow: 0 2px 8px rgba(180,170,150,.15);
+  }
+  .stat b { display: block; font-size: 22px; color: #b08d3e; }
+  .stat span { font-size: 12px; color: #9a948a; }
+
+  .card {
+    background: #fffefb; border: 1px solid #e7e2d8; border-radius: 14px;
+    padding: 20px; margin-bottom: 20px;
+    box-shadow: 0 4px 14px rgba(180,170,150,.12);
+  }
+  .form-row { display: flex; gap: 10px; }
+  .form-row input {
+    flex: 1; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid #ddd6c8; background: #fff; color: #2b2a27; font-size: 15px;
+  }
+  .form-row input::placeholder { color: #b8b1a4; }
+  .form-row input:focus { outline: none; border-color: #c9a55a; box-shadow: 0 0 0 3px rgba(201,165,90,.18); }
+  button {
+    padding: 12px 24px; border: none; border-radius: 10px; cursor: pointer;
+    font-size: 14px; font-weight: 600;
+    background: linear-gradient(135deg, #d4af6a, #b8923f); color: #fff;
+    transition: .2s;
+  }
+  button:hover { filter: brightness(1.08); }
+  button.ghost { background: #f0ece3; color: #6b6558; border: 1px solid #e0dacd; }
+  button.danger { background: linear-gradient(135deg, #e08a7a, #cf6a58); }
+  button.small { padding: 5px 12px; font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: #9a948a; font-weight: normal; font-size: 12px;
+    padding: 8px 10px; border-bottom: 1px solid #ece7dc; }
+  td { padding: 11px 10px; border-bottom: 1px solid #f2eee6; font-size: 15px; }
+  tr:hover td { background: #faf7f0; }
+  td.song { font-weight: 600; color: #2b2a27; }
+  td.time { color: #a29b8d; font-size: 12px; white-space: nowrap; }
+  .fav { cursor: pointer; font-size: 17px; color: #c9b68a; }
+  .fav.on { color: #d4a13c; }
+  .empty { text-align: center; color: #b8b1a4; padding: 40px 0; }
+  .actions { white-space: nowrap; }
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; }
+  .toolbar input { flex: 1; padding: 9px 12px; border-radius: 9px;
+    border: 1px solid #ddd6c8; background: #fff; color: #2b2a27; }
+  .toolbar input:focus { outline: none; border-color: #c9a55a; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎵 歌单记录</h1>
+  <div class="subtitle">记录你听过的每一首歌 · 自动保存在本地浏览器</div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="card">
+    <div class="form-row">
+      <input id="song" placeholder="输入歌曲名称，回车添加…" maxlength="100">
+      <button onclick="addSong()">➕ 添加</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <input id="search" placeholder="🔍 搜索歌曲…" oninput="render()">
+      <button class="ghost small" onclick="exportData()">导出</button>
+      <button class="danger small" onclick="clearAll()">清空</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th style="width:36px"></th><th>歌曲</th><th style="width:140px">收录时间</th><th style="width:110px">操作</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const KEY = 'playlist_songs_v2';
+let songs = JSON.parse(localStorage.getItem(KEY) || '[]');
+
+function save() { localStorage.setItem(KEY, JSON.stringify(songs)); }
+
+function addSong() {
+  const input = document.getElementById('song');
+  const name = input.value.trim();
+  if (!name) return;
+  if (songs.some(s => s.song === name)) { if (!confirm('这首歌已经收录过了，还要重复添加吗？')) return; }
+  songs.unshift({ id: Date.now(), song: name, fav: false,
+    date: new Date().toLocaleString('zh-CN', { hour12: false }) });
+  save(); render();
+  input.value = ''; input.focus();
+}
+
+function toggleFav(id) {
+  const s = songs.find(x => x.id === id); s.fav = !s.fav; save(); render();
+}
+
+function delSong(id) {
+  if (!confirm('确定删除这首歌吗？')) return;
+  songs = songs.filter(x => x.id !== id); save(); render();
+}
+
+function clearAll() {
+  if (!confirm('确定清空全部记录吗？此操作不可恢复！')) return;
+  songs = []; save(); render();
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(songs.map(s => s.song), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '歌单_' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+}
+
+function esc(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function render() {
+  const kw = document.getElementById('search').value.trim().toLowerCase();
+  const list = songs.filter(s => !kw || s.song.toLowerCase().includes(kw));
+
+  document.getElementById('tbody').innerHTML = list.length ? list.map(s => `
+    <tr>
+      <td><span class="fav ${s.fav ? 'on' : ''}" onclick="toggleFav(${s.id})">${s.fav ? '❤' : '♡'}</span></td>
+      <td class="song">${esc(s.song)}</td>
+      <td class="time">${s.date}</td>
+      <td class="actions">
+        <button class="ghost small" onclick="searchSong('${esc(s.song)}')">🔍</button>
+        <button class="danger small" onclick="delSong(${s.id})">删除</button>
+      </td>
+    </tr>`).join('')
+    : `<tr><td colspan="4" class="empty">${kw ? '没有匹配的歌曲' : '还没有记录，快添加第一首歌吧 🎶'}</td></tr>`;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><b>${songs.length}</b><span>收录歌曲</span></div>
+    <div class="stat"><b>${songs.filter(s => s.fav).length}</b><span>❤ 喜欢</span></div>`;
+}
+
+function searchSong(q) {
+  window.open('https://music.163.com/#/search/m/?s=' + encodeURIComponent(q), '_blank');
+}
+
+document.getElementById('song').addEventListener('keydown', e => { if (e.key === 'Enter') addSong(); });
+render();
+</script>
+</body>
+</html>
